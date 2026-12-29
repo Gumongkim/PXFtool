@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PXF 이펙트 공방</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <button class="brand" data-act="home" aria-label="PXF 이펙트 공방 홈">
+      <span class="brand-mark"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      <span><small>픽셀 VFX 노드 그래프</small><b>PXF<span>공방</span></b></span>
+    </button>
+    <button class="cta" data-act="ai"><svg class="i"><use href="#ic-spark"/></svg>AI에게 전달할 프롬프트</button>
+    <nav class="nav" aria-label="공방">
+      <button data-view="feed"><svg class="i"><use href="#ic-home"/></svg><span>피드</span></button>
+      <button data-view="grid"><svg class="i"><use href="#ic-grid"/></svg><span>썸네일</span></button>
+      <button data-view="library"><svg class="i"><use href="#ic-lib"/></svg><span>이펙트 라이브러리</span></button>
+      <button data-act="import"><svg class="i"><use href="#ic-upload"/></svg><span>JSON 가져오기</span></button>
+      <button data-act="new"><svg class="i"><use href="#ic-nodes"/></svg><span>새 이펙트</span></button>
+      <button data-act="random"><svg class="i"><use href="#ic-dice"/></svg><span>RANDOM 생성</span></button>
+    </nav>
+    <div class="side-foot">
+      <button class="btn-ghost" data-act="paste"><svg class="i"><use href="#ic-plus"/></svg>JSON 붙여넣기</button>
+      <div class="note">작품은 이 브라우저에 저장됩니다</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="viewTitle">PXF 이펙트 공방</h1>
+      <div class="views">
+        <button class="icon-btn" data-view="feed" title="피드 보기"><svg class="i"><use href="#ic-home"/></svg></button>
+        <button class="icon-btn" data-view="grid" title="썸네일 보기"><svg class="i"><use href="#ic-grid"/></svg></button>
+        <button class="icon-btn" data-act="ai" title="AI 프롬프트"><svg class="i"><use href="#ic-spark"/></svg></button>
+        <button class="icon-btn" data-act="search" title="검색"><svg class="i"><use href="#ic-search"/></svg></button>
+      </div>
+    </header>
+    <div class="search hidden" id="searchBar"><input id="searchInput" type="search" placeholder="이펙트 이름으로 검색"></div>
+    <div class="banner"><button class="cta" data-act="ai"><span style="display:flex;gap:10px;align-items:center"><svg class="i"><use href="#ic-spark"/></svg>AI에게 전달할 프롬프트</span><span>→</span></button></div>
+    <div class="quick">
+      <button data-view="library"><svg class="i"><use href="#ic-lib"/></svg>라이브러리</button>
+      <button data-act="random"><svg class="i"><use href="#ic-dice"/></svg>RANDOM</button>
+      <button data-act="paste"><svg class="i"><use href="#ic-clip"/></svg>JSON 붙여넣기</button>
+      <button data-act="import"><svg class="i"><use href="#ic-upload"/></svg>파일 첨부</button>
+    </div>
+    <div id="content"></div>
+  </main>
+</div>
+<input type="file" id="fileInput" accept=".json,application/json" multiple hidden>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ic-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="ic-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+  <symbol id="ic-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+  <symbol id="ic-lib" viewBox="0 0 24 24"><path d="M5 4v16M9 4v16M13 5l4 15M18 4l3 15"/></symbol>
+  <symbol id="ic-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+  <symbol id="ic-nodes" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h2a2 2 0 0 1 2 2v6"/></symbol>
+  <symbol id="ic-dice" viewBox="0 0 24 24"><rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/><circle cx="8" cy="12" r=".8"/><circle cx="12" cy="16" r=".8"/></symbol>
+  <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="ic-clip" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V4h6v1M9 11h6M9 15h4"/></symbol>
+  <symbol id="ic-json" viewBox="0 0 24 24"><path d="M7 4H6a2 2 0 0 0-2 2v3l-1 3 1 3v3a2 2 0 0 0 2 2h1M17 4h1a2 2 0 0 1 2 2v3l1 3-1 3v3a2 2 0 0 1-2 2h-1"/></symbol>
+  <symbol id="ic-img" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M20 16l-5-5-8 8"/></symbol>
+  <symbol id="ic-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+  <symbol id="ic-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></symbol>
+  <symbol id="ic-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="ic-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="ic-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="ic-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="ic-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
+  <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+</svg>
+
+<script src="engine.js"></script>
+<script src="library.js"></script>
+<script src="fill.js"></script>
+<script src="pair.js"></script>
+<script src="gif.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

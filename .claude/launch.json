@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pxf-tool",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.js", "5178", "--no-open"],
+      "port": 5178
+    }
+  ]
+}
