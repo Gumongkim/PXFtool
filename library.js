@@ -113,6 +113,52 @@
     ], [L('puff', 'm', 0), L('noise', 'm', 1), L('m', 'col'), L('col', 'line'), L('line', 'out')], { pivot: [0.5, 0.5], logicalSize: 64, blend: 'normal' }),
   ];
 
+  // ---------- 기본 제공 이미지 (1프레임) ----------
+  const STILL = { size: 64, frames: 1, fps: 24, loop: false };
+  const IMAGES = [
+    G('마법 구슬', { ...STILL }, [
+      N('light', 'Gradient', 40, 40, { type: 'radial', x: 0.4, y: 0.36, radius: 46 }),
+      N('body', 'Shape', 40, 230, { size: 26 }),
+      N('ball', 'Mask', 270, 40, { mode: 'multiply' }),
+      N('glint', 'Shape', 270, 230, { x: 0.36, y: 0.32, size: 5, aspect: 0.7, rot: -35 }),
+      N('mix', 'Blend', 490, 40, { mode: 'max' }),
+      N('col', 'Palette', 710, 40, { colors: ['#2b1050', '#4a1f8c', '#6a2fc0', '#9a5cf0', '#c79aff', '#f3e6ff'], cutoff: 0.02 }),
+      N('line', 'Outline', 930, 40, { color: '#160828' }),
+      N('out', 'Output', 1150, 40, { alpha: 'hard', threshold: 0.5 }),
+    ], [L('light', 'ball', 0), L('body', 'ball', 1), L('ball', 'mix', 0), L('glint', 'mix', 1), L('mix', 'col'), L('col', 'line'), L('line', 'out')]),
+
+    G('황금 별', { ...STILL }, [
+      N('light', 'Gradient', 40, 40, { type: 'linear', angle: 60, radius: 34, invert: true }),
+      N('body', 'Shape', 40, 230, { shape: 'star', points: 5, y: 0.53, size: 30, size2: 0.5 }),
+      N('star', 'Mask', 270, 40, { mode: 'multiply' }),
+      N('col', 'Palette', 490, 40, { colors: ['#8a4b0c', '#c47d16', '#f0b52a', '#ffd95e', '#fff0a8'], cutoff: 0.02 }),
+      N('line', 'Outline', 710, 40, { color: '#4d2a06' }),
+      N('out', 'Output', 930, 40, { alpha: 'hard', threshold: 0.5 }),
+    ], [L('light', 'star', 0), L('body', 'star', 1), L('star', 'col'), L('col', 'line'), L('line', 'out')]),
+
+    G('얼음 결정', { ...STILL }, [
+      N('main', 'Spike', 40, 40, { x0: 0.5, y0: 0.95, x1: 0.5, y1: 0.04, width: 20, taperPow: 1.6, facet: 0.3 }),
+      N('left', 'Spike', 40, 220, { x0: 0.38, y0: 0.95, x1: 0.13, y1: 0.4, width: 14, taperPow: 1.5, facet: 0.3 }),
+      N('right', 'Spike', 40, 400, { x0: 0.62, y0: 0.95, x1: 0.86, y1: 0.48, width: 13, taperPow: 1.5, facet: 0.3 }),
+      N('a', 'Blend', 270, 40, { mode: 'max' }),
+      N('b', 'Blend', 490, 40, { mode: 'max' }),
+      N('col', 'Palette', 710, 40, { colors: RAMPS.ice, cutoff: 0.05 }),
+      N('line', 'Outline', 930, 40, { color: '#0b1630' }),
+      N('out', 'Output', 1150, 40, { alpha: 'hard', threshold: 0.5 }),
+    ], [L('main', 'a', 0), L('left', 'a', 1), L('a', 'b', 0), L('right', 'b', 1), L('b', 'col'), L('col', 'line'), L('line', 'out')]),
+
+    G('초승달', { ...STILL }, [
+      N('light', 'Gradient', 40, 40, { type: 'linear', angle: 55, radius: 36, invert: true }),
+      N('body', 'Shape', 40, 230, { shape: 'crescent', x: 0.53, size: 29, size2: 0.3, rot: -10 }),
+      N('moon', 'Mask', 270, 40, { mode: 'multiply' }),
+      N('stars', 'Particles', 270, 230, { count: 5, seed: 12, x: 0.68, y: 0.45, area: 'box', aw: 20, ah: 26, speed: 0, pshape: 'plus', sizeA: 4, fade: 'flat', bright: 0.95 }),
+      N('mix', 'Blend', 490, 40, { mode: 'max' }),
+      N('col', 'Palette', 710, 40, { colors: RAMPS.sky, cutoff: 0.02 }),
+      N('line', 'Outline', 930, 40, { color: '#0d1538' }),
+      N('out', 'Output', 1150, 40, { alpha: 'hard', threshold: 0.5 }),
+    ], [L('light', 'moon', 0), L('body', 'moon', 1), L('moon', 'mix', 0), L('stars', 'mix', 1), L('mix', 'col'), L('col', 'line'), L('line', 'out')]),
+  ];
+
   // ---------- RANDOM ----------
   function randomGraph(seedIn) {
     const seed = seedIn ?? Math.floor(Math.random() * 99999);
@@ -251,5 +297,53 @@ ${request || '(여기에 만들 이펙트를 설명하세요)'}
 `;
   }
 
-  global.PXFLib = { SAMPLES, RAMPS, randomGraph, variation, buildPrompt };
+  // 정지 이미지 1장용 프롬프트 — frames 1, 애니메이션 값 없음
+  function buildImagePrompt(request, margin = 1) {
+    const example = JSON.stringify(IMAGES[0]), rMax = 32 - margin;
+    const edge = margin ? `각 변의 빈 여백이 ${margin}px 안팎` : '빈 여백 없이 가장자리에 닿기 직전';
+    return `역할: 당신은 픽셀 아트 노드 그래프(pxf.graph@1)로 정지 도트 이미지 1장을 설계합니다. 애니메이션이 아닙니다. 아래 계약을 그대로 지켜 마지막 요청을 구현하세요.
+
+[출력 형식]
+- 응답 전체를 \`\`\`json 코드 블록 하나로만 출력합니다. 블록 밖 설명·인사 금지. JSON 안에 주석·생략·후행 쉼표 금지.
+- 최상위 키: format("pxf.graph@1"), name(1–60자), settings, nodes, links.
+- settings: size ∈ {${SIZES.join(', ')}} (기본 권장 64), 나머지는 고정값 "frames":1, "fps":24, "loop":false.
+- node: {"id","type","x","y","params"} — id 는 영문/숫자/_/- 만, x·y 는 편집기 배치 좌표(왼쪽→오른쪽 흐름).
+- link: {"f":출발 id,"t":도착 id,"p":도착 입력 포트 번호}. 한 포트에 연결 하나, 순환 금지.
+- Output 노드는 정확히 하나이며 입력 0이 연결되어야 하고, 모든 노드가 Output 으로 이어져야 합니다.
+- 한도: 노드 64, 연결 128. 필요한 만큼만 쓰세요.
+
+[파라미터 값]
+- num/int: 범위 안의 고정 숫자. 키프레임({"k":...})이나 구간 보간({"a","b"})은 쓰지 마세요.
+- seed: 0–99999 정수. bool: true/false. sel: options 중 하나. color: "#RRGGBB". palette: "#RRGGBB" 배열(1–32).
+- 좌표 x,y 등은 0–1 화면 비율, 크기·두께·이동은 픽셀, 각도는 도.
+
+[렌더링 규칙]
+- 생성 노드는 흰색 강도 맵을 만듭니다. 색은 Palette(강도→색 밴드) 또는 Tint 로 입힙니다. Palette.cutoff 는 0보다 크게.
+- 색이 다른 부위는 부위마다 따로 Palette 를 적용한 뒤 Blend mode "over" 로 쌓습니다. 같은 색 계열의 강도 맵끼리는 "max"/"add" 로 합친 뒤 Palette 를 한 번 적용합니다.
+- Blend 입력 0=아래 A, 1=위 B. Mask 입력 0=원본, 1=마스크(알파 사용). Tint/Outline 입력 1=선택적 마스크.
+- Noise/Gradient/Checker/Grid 는 화면 전체를 채우므로 Mask 로 영역을 제한하세요. 명암은 Gradient 를 실루엣으로 Mask 하면 넣기 쉽습니다.
+- 시간 0의 한 장면만 그려집니다. Particles 는 emit "burst", start 0, fade "flat" 으로 두고 area·aw·ah 로 흩뿌리세요(속도·중력은 효과 없음). Echo 와 시간에 따른 파라미터는 쓰지 마세요.
+- Output.alpha 는 "hard" 를 기본으로 하고, 반투명한 빛이나 연기에만 "soft" 를 쓰세요.
+- 화면을 꽉 채우세요: 주된 실루엣이 ${edge}이 되게 하고, 그 선을 넘어 잘리지는 않게 하세요. 요청에 크기나 여백 지시가 따로 있으면 그쪽을 따르세요.
+  · Shape.size 와 Arc.radius 는 지름이 아니라 반경입니다. 중심 0.5 기준 최대 반경은 settings.size/2${margin ? ` - ${margin}` : ''} (64px 이면 ${rMax}), Outline 을 쓰면 그 두께만큼 더 줄입니다.
+- 배경은 투명.
+
+[설계 기준]
+- 작은 크기에서도 무엇인지 알아볼 수 있는 실루엣을 먼저 잡고, 광원 방향을 하나로 정해 밝은 면·기본 면·어두운 면을 나누세요.
+- 4–8색의 절제된 팔레트, 선명한 픽셀 덩어리, 어두운 외곽선과 작은 하이라이트를 우선하세요.
+
+[노드 계약 — 이 목록 밖의 노드·키·선택지는 쓰지 마세요]
+${nodeContract()}
+
+[문법 예시 — 그대로 복제하지 말 것]
+\`\`\`json
+${example}
+\`\`\`
+
+[요청]
+${request || '(여기에 만들 이미지를 설명하세요)'}
+`;
+  }
+
+  global.PXFLib = { SAMPLES, IMAGES, RAMPS, randomGraph, variation, buildPrompt, buildImagePrompt };
 })(window);

@@ -254,6 +254,17 @@ svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-widt
 .kv { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; font-size: 13px; }
 .kv span:nth-child(odd) { color: var(--dim); }
 
+/* 도트 이미지(1프레임) */
+.image-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 20px 0; }
+.image-bar .hint { flex: 1 0 100%; }
+.image-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px 14px; }
+.image-card { min-width: 0; }
+.image-card .stage { aspect-ratio: 1; }
+.image-card .name { margin-top: 8px; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.image-card .post-actions { margin-top: 6px; }
+.editor.still .timeline, .editor.still .transport, .editor.still .anim-only, .editor.still .prop > .kf { display: none; }
+.editor.still .prop { grid-template-columns: 92px minmax(0, 1fr) !important; }
+
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }
   .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px; border-right: 0; border-bottom: 1px solid var(--line); }

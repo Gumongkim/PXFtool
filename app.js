@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { NODE_DEFS, CATS, CAT_COLORS, SIZES, EASINGS, Renderer, validate, normalize, parseGraphText, evalAnim, isAnim } = window.PXF;
-  const { SAMPLES, randomGraph, variation, buildPrompt } = window.PXFLib;
+  const { SAMPLES, IMAGES, randomGraph, variation, buildPrompt, buildImagePrompt } = window.PXFLib;
   const { bounds, fillGraph, removeFit, hasFit } = window.PXFFill;
   const { DIRS, STYLES, analyzeMotion, buildHitRequest } = window.PXFPair;
 
@@ -61,6 +61,9 @@
     const nid = uid(); items.unshift({ id: nid, graph: clone(graph), created: now, updated: now, ...extra }); Store.save(items); return nid;
   };
 
+  // 1프레임 작품은 애니메이션이 아니라 도트 이미지로 다룬다
+  const isStill = (g) => g.settings.frames === 1;
+
   // ---------- 모션 / 타격 분류 ----------
   const KINDS = { motion: '모션', hit: '타격', '': '미분류' };
   const SYS_KIND = { '푸른 참격': 'motion', '보랏빛 낙뢰': 'motion', '얼음 가시 솟구침': 'motion', '주황 충격파': 'hit', '화염 폭발': 'hit' };
@@ -71,7 +74,7 @@
     if (!ref) return null;
     return ref[0] === 'i' ? items.find((i) => 'i:' + i.id === ref)?.graph || null : SAMPLES.find((g) => 's:' + g.name === ref) || null;
   }
-  const motionWorks = () => [...items.filter((i) => i.kind === 'motion').map((i) => ({ ref: 'i:' + i.id, graph: i.graph })),
+  const motionWorks = () => [...items.filter((i) => i.kind === 'motion' && !isStill(i.graph)).map((i) => ({ ref: 'i:' + i.id, graph: i.graph })),
     ...SAMPLES.filter((g) => SYS_KIND[g.name] === 'motion').map((g) => ({ ref: 's:' + g.name, graph: g }))];
   const badge = (kind) => (kind ? `<span class="badge ${kind}">${KINDS[kind]}</span>` : '');
   const defaultPair = (ref, graph) => { const a = analyzeMotion(graph); return { ref, start: a.impactFrame, x: a.point[0], y: a.point[1] }; };
@@ -155,7 +158,7 @@
   (function tick(now) {
     for (const [c, a] of live) {
       if (!c.isConnected) { live.delete(c); continue; }
-      const fr = c._frames, n = fr.length, cyc = a.loop ? n : n + Math.ceil(a.fps * 0.45);
+      const fr = c._frames, n = fr.length, cyc = a.loop || n === 1 ? n : n + Math.ceil(a.fps * 0.45);
       const i = Math.floor(Math.max(0, now - a.t0) / 1000 * a.fps) % cyc;
       if (c._last === i) continue;
       c._last = i;
@@ -225,6 +228,7 @@
   function openGraphFromText(text, after, meta) {
     let g;
     try { g = parseGraphText(text); } catch (e) { toast('JSON 을 읽을 수 없습니다: ' + e.message, true); return false; }
+    if (meta?.still && g?.settings?.frames > 1) toast(`${g.settings.frames}프레임 JSON 이라 이미지가 아닌 애니메이션으로 엽니다`, true);
     const rep = validate(g);
     if (rep.errs.length) {
       const m = modal({ title: '검사 결과', body: reportHTML(rep) + '<div class="hint">오류가 있어도 가능한 범위에서 보정해 열 수 있습니다.</div>', buttons: [
@@ -266,19 +270,27 @@
     e.preventDefault(); openGraphFromText(await f.text());
   });
 
-  function aiDialog() {
+  function aiDialog(still = false) {
+    const text = (body) => (still ? buildImagePrompt : buildPrompt)($('#aiReq', body).value.trim(), fillMargin);
     const m = modal({ title: 'AI에게 전달할 프롬프트', wide: true,
-      body: `<label class="f">만들 이펙트<textarea id="aiReq" placeholder="보랏빛 번개가 바닥에서 솟고 작은 파편이 흩어지는 효과. 64px, 24프레임, 반복 없이."></textarea></label>
+      body: `<label class="f">결과물<select id="aiKind"><option value="anim">애니메이션 이펙트</option><option value="still" ${still ? 'selected' : ''}>도트 이미지 1장</option></select></label>
+        <label class="f"><span id="aiWhat"></span><textarea id="aiReq"></textarea></label>
         <label class="f">화면 여백 — 가장 큰 프레임 기준, 꽉 채우기와 같은 값을 씁니다<select id="aiMargin">${marginOptions()}</select></label>
         <div class="msg">이 공방의 노드 계약과 규칙이 담긴 프롬프트를 만듭니다. Claude 같은 AI 에 붙여넣어 보내고, 받은 <b>\`\`\`json</b> 코드 블록을 그대로 공방에 붙여넣으세요.</div>
         <div class="hint" id="aiLen"></div>`,
       buttons: [
-        { label: '일반 AI용 TXT', icon: 'save', run: ({ body }) => download('pxf-prompt.txt', buildPrompt($('#aiReq', body).value.trim(), fillMargin), 'text/plain') },
-        { label: '프롬프트 복사', icon: 'copy', run: async ({ body }) => { const ok = await copyText(buildPrompt($('#aiReq', body).value.trim(), fillMargin)); toast(ok ? '프롬프트를 복사했습니다' : '복사하지 못했습니다', !ok); } },
-        { label: '받은 JSON 붙여넣기 →', primary: true, run: ({ close }) => { close(); pasteDialog(); } },
+        { label: '일반 AI용 TXT', icon: 'save', run: ({ body }) => download(still ? 'pxf-image-prompt.txt' : 'pxf-prompt.txt', text(body), 'text/plain') },
+        { label: '프롬프트 복사', icon: 'copy', run: async ({ body }) => { const ok = await copyText(text(body)); toast(ok ? '프롬프트를 복사했습니다' : '복사하지 못했습니다', !ok); } },
+        { label: '받은 JSON 붙여넣기 →', primary: true, run: ({ close }) => { close(); pasteDialog('', still ? { still } : null); } },
       ] });
-    const upd = () => { $('#aiLen', m.body).textContent = `프롬프트 길이 약 ${buildPrompt($('#aiReq', m.body).value, fillMargin).length.toLocaleString()}자`; };
-    $('#aiReq', m.body).addEventListener('input', upd); upd();
+    const upd = () => { $('#aiLen', m.body).textContent = `프롬프트 길이 약 ${text(m.body).length.toLocaleString()}자`; };
+    const setKind = () => {
+      $('#aiWhat', m.body).textContent = still ? '만들 이미지' : '만들 이펙트';
+      $('#aiReq', m.body).placeholder = still ? '빨간 물약이 담긴 유리병 아이콘. 64px, 왼쪽 위에서 빛이 들어오게.' : '보랏빛 번개가 바닥에서 솟고 작은 파편이 흩어지는 효과. 64px, 24프레임, 반복 없이.';
+      upd();
+    };
+    $('#aiKind', m.body).onchange = (e) => { still = e.target.value === 'still'; setKind(); };
+    $('#aiReq', m.body).addEventListener('input', upd); setKind();
     $('#aiMargin', m.body).onchange = (e) => { setMargin(+e.target.value); upd(); };
     $('#aiReq', m.body).focus();
   }
@@ -400,15 +412,16 @@
   }
 
   function exportDialog(graph) {
-    const g = normalize(graph);
-    const m = modal({ title: '내보내기',
+    const g = normalize(graph), still = isStill(g);
+    const m = modal({ title: still ? '이미지 내보내기' : '내보내기',
       body: `<div class="row2">
-        <label class="f">형식<select id="exKind"><option value="strip">PNG 스프라이트 시트 (가로 한 줄)</option><option value="grid">PNG 스프라이트 시트 (격자)</option><option value="gif">GIF 애니메이션</option><option value="json">PXF JSON</option></select></label>
+        <label class="f">형식<select id="exKind">${still ? '<option value="strip">PNG 이미지 1장 (투명 배경)</option>' : '<option value="strip">PNG 스프라이트 시트 (가로 한 줄)</option><option value="grid">PNG 스프라이트 시트 (격자)</option><option value="gif">GIF 애니메이션</option>'}<option value="json">PXF JSON</option></select></label>
         <label class="f">배율<select id="exScale">${[1, 2, 3, 4, 6, 8].map((s) => `<option value="${s}">${s}× (${g.settings.size * s}px)</option>`).join('')}</select></label></div>
-        <div class="hint">${g.settings.size}×${g.settings.size}px · ${g.settings.frames}프레임 · ${g.settings.fps}fps${g.game?.impactFrame != null ? ' · 명중 프레임 ' + g.game.impactFrame : ''}. GIF 는 알파 50% 기준으로 투명 처리됩니다.</div>`,
-      buttons: [{ label: '취소', run: ({ close }) => close() }, { label: '내려받기', primary: true, run: ({ body }) => {
+        <div class="hint">${g.settings.size}×${g.settings.size}px${still ? ' 원본을 픽셀이 번지지 않게 정수배로 키웁니다.' : ` · ${g.settings.frames}프레임 · ${g.settings.fps}fps${g.game?.impactFrame != null ? ' · 명중 프레임 ' + g.game.impactFrame : ''}. GIF 는 알파 50% 기준으로 투명 처리됩니다.`}</div>`,
+      buttons: [{ label: '취소', run: ({ close }) => close() }, { label: '내려받기', primary: true, run: ({ body, close }) => {
         const k = $('#exKind', body).value, s = +$('#exScale', body).value;
         exportAs(g, k === 'strip' || k === 'grid' ? 'png' : k, s, k);
+        if (still) close();
       } }] });
     return m;
   }
@@ -416,6 +429,14 @@
   // ---------- 피드 / 라이브러리 ----------
   let view = 'feed', query = '', kindFilter = 'all';
   const content = $('#content');
+  function renameItem(id) {
+    const it = items.find((i) => i.id === id), n = prompt('새 이름 (1–60자)', it.graph.name);
+    if (n && n.trim()) { it.graph.name = n.trim().slice(0, 60); Store.save(items); renderView(); }
+  }
+  function deleteItem(id) {
+    const it = items.find((i) => i.id === id);
+    if (confirm(`"${it.graph.name}" 을(를) 삭제할까요? 되돌릴 수 없습니다.`)) { items = items.filter((i) => i.id !== id); Store.save(items); renderView(); }
+  }
   function postCard(graph, opts) {
     const g = normalize(graph), s = g.settings, { kind, pair, ref } = opts.meta;
     const overlay = () => overlayDialog(g, opts.id ? items.find((i) => i.id === opts.id)?.pair : pair, opts.id ? (p) => { const it = items.find((i) => i.id === opts.id); if (it) { it.pair = p; Store.save(items); } } : null);
@@ -461,8 +482,8 @@
       if (kind !== 'motion') entries.splice(1, 0, { label: '모션과 겹쳐 보기', icon: 'play', run: overlay });
       if (opts.id) {
         for (const [k2, label] of Object.entries(KINDS)) if (k2 !== kind) entries.push({ label: `분류: ${label}`, icon: 'lib', run: () => { items.find((i) => i.id === opts.id).kind = k2; Store.save(items); renderView(); } });
-        entries.push({ label: '이름 바꾸기', icon: 'edit', run: () => { const n = prompt('새 이름 (1–60자)', g.name); if (n && n.trim()) { const it = items.find((i) => i.id === opts.id); it.graph.name = n.trim().slice(0, 60); Store.save(items); renderView(); } } });
-        entries.push({ label: '삭제', danger: true, run: () => { if (confirm(`"${g.name}" 을(를) 삭제할까요? 되돌릴 수 없습니다.`)) { items = items.filter((i) => i.id !== opts.id); Store.save(items); renderView(); } } });
+        entries.push({ label: '이름 바꾸기', icon: 'edit', run: () => renameItem(opts.id) });
+        entries.push({ label: '삭제', danger: true, run: () => deleteItem(opts.id) });
       }
       popMenu(r.right - 180, r.bottom + 4, entries);
     };
@@ -475,21 +496,65 @@
     t.onclick = () => Editor.open(clone(g), opts.id, opts.meta);
     return t;
   }
+  function imageCard(graph, id) {
+    const g = normalize(graph), N = g.settings.size;
+    const card = el(`<article class="image-card">
+      <div class="stage" role="button" tabindex="0" aria-label="${esc(g.name)} 편집하기"><span class="meta">${N} × ${N}</span></div>
+      <div class="name" title="${esc(g.name)}">${esc(g.name)}</div>
+      <div class="post-actions"><button class="primary" data-a="png">${icon('save')}PNG 저장</button><button data-a="edit">${icon('edit')}편집</button>
+        <span class="spacer"></span><button data-a="menu" aria-label="${esc(g.name)} 메뉴">${icon('more')}</button></div></article>`);
+    const stage = $('.stage', card), edit = () => Editor.open(clone(g), id);
+    stage.prepend(stageCanvas(g));
+    stage.onclick = edit;
+    stage.onkeydown = (e) => { if (e.key === 'Enter') edit(); };
+    $('[data-a=png]', card).onclick = () => exportDialog(g);
+    $('[data-a=edit]', card).onclick = edit;
+    $('[data-a=menu]', card).onclick = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const entries = [
+        { label: '복제해서 내 공방에 저장', icon: 'copy', run: () => { const c = clone(g); c.name = (c.name + ' 사본').slice(0, 60); putItem(c); toast('복제했습니다'); renderView(); } },
+        { label: 'JSON 저장', icon: 'json', run: () => exportAs(g, 'json') },
+        { label: '공유 링크 복사', icon: 'copy', run: () => shareLink(g) },
+      ];
+      if (id) entries.push({ label: '이름 바꾸기', icon: 'edit', run: () => renameItem(id) }, { label: '삭제', danger: true, run: () => deleteItem(id) });
+      popMenu(r.right - 180, r.bottom + 4, entries);
+    };
+    return card;
+  }
+  function renderImages(match) {
+    content.appendChild(el(`<div class="image-bar">
+      <button class="btn primary" data-act="ai">${icon('spark')}이미지용 AI 프롬프트</button>
+      <button class="btn" data-act="paste">${icon('clip')}JSON 붙여넣기</button>
+      <button class="btn" data-act="new-image">${icon('plus')}새 이미지</button>
+      <div class="hint">애니메이션 없이 도트 이미지 1장을 만들고 투명 배경 PNG 로 저장합니다.</div></div>`));
+    const mine = items.filter((i) => isStill(i.graph) && match(i.graph)), sys = IMAGES.filter(match);
+    const section = (title, cards) => {
+      if (!cards.length) return;
+      const grid = el('<div class="grid image-grid"></div>'); grid.append(...cards);
+      content.append(el(`<div class="section-title">${title}</div>`), grid);
+    };
+    section('내 이미지', mine.map((i) => imageCard(i.graph, i.id)));
+    section('기본 제공 이미지', sys.map((g) => imageCard(g)));
+    if (!mine.length && !sys.length) content.appendChild(el('<div class="empty">검색 결과가 없습니다.</div>'));
+  }
   function renderView() {
     for (const c of $$('canvas', content)) io.unobserve(c);
     content.innerHTML = '';
     const q = query.trim().toLowerCase();
     const match = (g) => !q || g.name.toLowerCase().includes(q);
+    $('#viewTitle').textContent = { feed: 'PXF 이펙트 공방', grid: '썸네일', library: '이펙트 라이브러리', image: '도트 이미지' }[view];
+    $$('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+    $$('.banner, .quick').forEach((b) => b.classList.toggle('hidden', view === 'image'));
+    if (view === 'image') { renderImages(match); return; }
+    const anims = items.filter((i) => !isStill(i.graph));
     const inKind = (k) => kindFilter === 'all' || k === kindFilter;
-    const mineQ = items.filter((i) => match(i.graph)), sysQ = SAMPLES.filter(match);
+    const mineQ = anims.filter((i) => match(i.graph)), sysQ = SAMPLES.filter(match);
     const mine = mineQ.filter((i) => inKind(i.kind || '')), sys = sysQ.filter((g) => inKind(SYS_KIND[g.name] || ''));
     const pool = [...(view === 'library' ? [] : mineQ.map((i) => i.kind || '')), ...sysQ.map((g) => SYS_KIND[g.name] || '')];
     const chips = el(`<div class="chips" role="group" aria-label="분류">${[['all', '전체'], ...Object.entries(KINDS)].map(([k, label]) => `<button data-k="${k}" class="${k === kindFilter ? 'on' : ''}" aria-pressed="${k === kindFilter}">${label} ${k === 'all' ? pool.length : pool.filter((p) => p === k).length}</button>`).join('')}</div>`);
     $$('button', chips).forEach((b) => (b.onclick = () => { kindFilter = b.dataset.k; renderView(); }));
     content.appendChild(chips);
     const none = () => el(`<div class="empty">${q ? '검색 결과가 없습니다.' : '이 분류에 해당하는 작품이 없습니다.'}</div>`);
-    $('#viewTitle').textContent = { feed: 'PXF 이펙트 공방', grid: '썸네일', library: '이펙트 라이브러리' }[view];
-    $$('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
     if (view === 'library') {
       content.appendChild(el('<div class="section-title">기본 제공 이펙트 — 눌러서 열고 바꿔 저장하세요</div>'));
       const grid = el('<div class="grid"></div>'); sys.forEach((g) => grid.appendChild(tile(g, { meta: sysMeta(g) }))); content.appendChild(grid);
@@ -505,7 +570,7 @@
       return;
     }
     const feed = el('<div class="feed"></div>');
-    if (!items.length && !q && kindFilter === 'all') {
+    if (!anims.length && !q && kindFilter === 'all') {
       feed.appendChild(el(`<div class="empty"><div>아직 저장한 이펙트가 없습니다.<br>새 이펙트를 만들거나 RANDOM, AI 프롬프트로 시작해 보세요.</div>
         <button class="cta" data-act="new">${icon('nodes')}새 이펙트 만들기</button></div>`));
     }
@@ -531,6 +596,19 @@
     };
   }
 
+  function blankImage() {
+    return {
+      format: 'pxf.graph@1', name: '새 이미지', settings: { size: 64, frames: 1, fps: 24, loop: false },
+      nodes: [
+        { id: 'shape', type: 'Shape', x: 40, y: 60, params: { size: 24, falloff: 0.6 } },
+        { id: 'color', type: 'Palette', x: 280, y: 60, params: {} },
+        { id: 'line', type: 'Outline', x: 520, y: 60, params: {} },
+        { id: 'out', type: 'Output', x: 760, y: 60, params: { alpha: 'hard', threshold: 0.5 } },
+      ],
+      links: [{ f: 'shape', t: 'color', p: 0 }, { f: 'color', t: 'line', p: 0 }, { f: 'line', t: 'out', p: 0 }],
+    };
+  }
+
   // 전역 액션
   document.addEventListener('click', (e) => {
     const v = e.target.closest('[data-view]');
@@ -538,10 +616,11 @@
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (!a || e.target.closest('.editor')) return;
     if (a === 'home') { view = 'feed'; query = ''; $('#searchInput').value = ''; renderView(); }
-    if (a === 'ai') aiDialog();
+    if (a === 'ai') aiDialog(view === 'image');
     if (a === 'import') fileInput.click();
-    if (a === 'paste') pasteDialog();
+    if (a === 'paste') pasteDialog('', view === 'image' ? { still: true } : null);
     if (a === 'new') Editor.open(blankGraph());
+    if (a === 'new-image') Editor.open(blankImage());
     if (a === 'random') Editor.open(randomGraph());
     if (a === 'search') { const s = $('#searchBar'); s.classList.toggle('hidden'); if (!s.classList.contains('hidden')) $('#searchInput').focus(); }
   });
@@ -627,7 +706,7 @@
         <div class="ed-tools">
           <select data-e="load" aria-label="이펙트 불러오기"></select>
           <button class="btn sm" data-e="newg">새 그래프</button>
-          <button class="btn sm" data-e="random">⚄ RANDOM</button>
+          <button class="btn sm anim-only" data-e="random">⚄ RANDOM</button>
           <button class="btn sm" data-e="vary">변형</button>
           <button class="btn sm" data-e="add">노드 추가</button>
           <button class="btn sm" data-e="fill" title="이펙트가 화면에 꽉 차도록 크기와 위치를 맞춥니다">꽉 채우기</button>
@@ -639,7 +718,7 @@
           <button class="btn sm" data-e="export">내보내기</button>
           <button class="btn sm" data-e="settings">설정</button>
           <span class="sep"></span>
-          <select data-e="kind" aria-label="분류" title="분류">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+          <select class="anim-only" data-e="kind" aria-label="분류" title="분류">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
           <button class="btn sm" data-e="hit">타격 만들기</button>
           <button class="btn sm" data-e="overlay">겹쳐 보기</button>
           <span class="hint" data-e="info" style="margin-left:auto"></span>
@@ -662,13 +741,13 @@
             <div class="pv" data-pv><canvas></canvas><svg class="guide"></svg></div>
             ${transportHTML()}
             <div class="pv-opts">배경 <select data-e="bg"><option value="checker">체커</option><option value="dark">어두움</option><option value="light">밝음</option><option value="grass">풀밭</option></select>
-              <label><input type="checkbox" data-e="pivot"> 피벗</label><span class="grow"></span><span data-e="dur"></span></div>
+              <label><input type="checkbox" data-e="pivot"> 피벗</label><span class="grow"></span><span class="anim-only" data-e="dur"></span></div>
             <div class="props"></div>
           </div>
         </div>
         <div class="bigpv hidden" data-pane="preview">
           <div class="pv" data-pv><canvas></canvas><svg class="guide"></svg></div>
-          <div class="side-info">${transportHTML()}<div class="kv" data-e="kv"></div><div class="hint">프레임</div><div class="strip" data-e="strip"></div></div>
+          <div class="side-info">${transportHTML()}<div class="kv" data-e="kv"></div><div class="hint anim-only">프레임</div><div class="strip anim-only" data-e="strip"></div></div>
         </div>
       </div>`);
       document.body.appendChild(root);
@@ -705,21 +784,22 @@
       if (t === 'preview') buildStrip();
     }
     function fillLoadSelect() {
-      const s = $('[data-e=load]', root);
-      s.innerHTML = '<option value="">이펙트 불러오기</option>' +
-        (items.length ? '<optgroup label="내 공방">' + items.map((i) => `<option value="i:${i.id}">${esc(i.graph.name)}</option>`).join('') + '</optgroup>' : '') +
-        '<optgroup label="기본 제공">' + SAMPLES.map((g, i) => `<option value="s:${i}">${esc(g.name)}</option>`).join('') + '</optgroup>';
+      const s = $('[data-e=load]', root), still = isStill(G), mine = items.filter((i) => isStill(i.graph) === still);
+      s.innerHTML = `<option value="">${still ? '이미지' : '이펙트'} 불러오기</option>` +
+        (mine.length ? '<optgroup label="내 공방">' + mine.map((i) => `<option value="i:${i.id}">${esc(i.graph.name)}</option>`).join('') + '</optgroup>' : '') +
+        '<optgroup label="기본 제공">' + (still ? IMAGES : SAMPLES).map((g, i) => `<option value="${still ? 'p' : 's'}:${i}">${esc(g.name)}</option>`).join('') + '</optgroup>';
     }
     function updateHead() {
       if (!root) return;
-      const s = G.settings;
-      $('[data-e=info]', root).textContent = `${s.size}px · ${s.frames}f · ${s.fps}fps${s.loop ? ' · 루프' : ''} · 노드 ${G.nodes.length} · 연결 ${G.links.length}${dirty ? ' · 수정됨' : ''}`;
+      const s = G.settings, still = isStill(G);
+      if (root.classList.contains('still') !== still) { root.classList.toggle('still', still); fillLoadSelect(); setTimeout(fit, 0); }
+      $('[data-e=info]', root).textContent = `${s.size}px · ${still ? '이미지 1장' : `${s.frames}f · ${s.fps}fps${s.loop ? ' · 루프' : ''}`} · 노드 ${G.nodes.length} · 연결 ${G.links.length}${dirty ? ' · 수정됨' : ''}`;
       $$('[data-e=scrub]', root).forEach((r) => (r.max = s.frames - 1));
       $('[data-e=dur]', root).textContent = `${(s.frames / s.fps).toFixed(2)}초`;
       const nameIn = $('.name', root); if (document.activeElement !== nameIn) nameIn.value = G.name;
       $('[data-e=kind]', root).value = meta.kind;
-      $('[data-e=hit]', root).classList.toggle('hidden', meta.kind !== 'motion');
-      $('[data-e=overlay]', root).classList.toggle('hidden', meta.kind !== 'hit');
+      $('[data-e=hit]', root).classList.toggle('hidden', still || meta.kind !== 'motion');
+      $('[data-e=overlay]', root).classList.toggle('hidden', still || meta.kind !== 'hit');
     }
 
     function onClick(e) {
@@ -730,7 +810,7 @@
         case 'save': save(); break;
         case 'json': jsonDialog(); break;
         case 'link': shareLink(G); break;
-        case 'newg': if (confirm('현재 그래프를 비우고 새로 시작할까요? (실행 취소 가능)')) replaceGraph(blankGraph()); break;
+        case 'newg': if (confirm('현재 그래프를 비우고 새로 시작할까요? (실행 취소 가능)')) replaceGraph(isStill(G) ? blankImage() : blankGraph()); break;
         case 'random': replaceGraph(randomGraph()); break;
         case 'vary': replaceGraph(variation(G), true); toast('수치와 시드를 조금씩 흔들었습니다'); break;
         case 'add': { const r = t.getBoundingClientRect(); addNodeMenu(r.left, r.bottom + 4); break; }
@@ -758,7 +838,7 @@
         const v = e.target.value; e.target.value = '';
         if (dirty && !confirm('현재 변경을 버리고 불러올까요? (실행 취소 가능)')) return;
         if (v[0] === 'i') { const it = items.find((i) => 'i:' + i.id === v); if (it) { replaceGraph(it.graph); itemId = it.id; meta = clone(itemMeta(it)); dirty = false; updateHead(); } }
-        else { const g = SAMPLES[+v.slice(2)]; replaceGraph(g); itemId = null; meta = sysMeta(g); dirty = false; updateHead(); }
+        else { const g = (v[0] === 'p' ? IMAGES : SAMPLES)[+v.slice(2)]; replaceGraph(g); itemId = null; meta = sysMeta(g); dirty = false; updateHead(); }
       }
       if (a === 'kind') { meta.kind = e.target.value; dirty = true; updateHead(); }
       if (a === 'speed') { speed = +e.target.value; $$('[data-e=speed]', root).forEach((s) => (s.value = e.target.value)); }
@@ -791,7 +871,7 @@
       const rep = validate(G);
       if (rep.errs.length && !confirm(`검사 오류 ${rep.errs.length}건이 있습니다. 그래도 저장할까요?`)) return false;
       itemId = putItem(G, itemId, meta); meta.ref = 'i:' + itemId; dirty = false; updateHead(); fillLoadSelect();
-      toast('내 공방에 저장했습니다');
+      toast(isStill(G) ? '도트 이미지에 저장했습니다' : '내 공방에 저장했습니다');
       return true;
     }
 
@@ -804,7 +884,7 @@
     function loop(now) {
       if (!root) return;
       const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
-      if (playing) {
+      if (playing && !isStill(G)) {
         if (gapLeft > 0) { gapLeft -= dt; if (gapLeft <= 0) setFrame(0); }
         else {
           acc += dt * G.settings.fps * speed;
@@ -867,9 +947,9 @@
         strip.appendChild(c);
       }
       const s = G.settings, g = G.game || {};
-      $('[data-e=kv]', root).innerHTML = `<span>이름</span><span>${esc(G.name)}</span><span>크기</span><span>${s.size} × ${s.size}px</span>
+      $('[data-e=kv]', root).innerHTML = `<span>이름</span><span>${esc(G.name)}</span><span>크기</span><span>${s.size} × ${s.size}px</span>` + (isStill(G) ? '' : `
         <span>프레임</span><span>${s.frames} (${(s.frames / s.fps).toFixed(2)}초 @ ${s.fps}fps)</span><span>반복</span><span>${s.loop ? '루프' : '일회성'}</span>
-        <span>명중 프레임</span><span>${g.impactFrame ?? '—'}</span><span>합성</span><span>${g.blend || 'normal'}</span>`;
+        <span>명중 프레임</span><span>${g.impactFrame ?? '—'}</span><span>합성</span><span>${g.blend || 'normal'}</span>`);
     }
 
     // ---------- 노드 캔버스 ----------
